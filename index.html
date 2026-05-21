@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UAS Genap - SMPN 38 Bandar Lampung</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Mencegah seleksi teks demi keamanan ujian */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            touch-action: manipulation;
+            background-color: #f3f4f6;
+        }
+        /* Menyembunyikan scrollbar bawaan agar UI lebih bersih */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animasi sorot untuk radio button pilihan */
+        input[type="radio"]:checked + div {
+            background-color: #dbeafe;
+            border-color: #3b82f6;
+        }
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="text-gray-800 font-sans antialiased flex flex-col h-screen overflow-hidden">
+
+    <!-- SCREEN 1: LOGIN / FORM AWAL -->
+    <div id="screen-login" class="flex-1 flex items-center justify-center p-4 h-full overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border-t-8 border-blue-600 my-auto">
+            <div class="text-center mb-6">
+                <h1 class="text-2xl font-bold text-gray-900 leading-tight">UJIAN AKHIR SEMESTER</h1>
+                <h2 class="text-lg font-semibold text-blue-700">Bahasa Indonesia Kelas VII</h2>
+                <h3 class="text-md text-gray-600 font-medium">SMPN 38 Bandar Lampung</h3>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap Siswa</label>
+                    <input type="text" id="studentName" placeholder="Masukkan nama lengkap..." class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none uppercase font-semibold" autocomplete="off">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Kelas</label>
+                    <select id="studentClass" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none font-medium">
+                        <option value="">-- Pilih Kelas --</option>
+                        <option value="7 A">7 A</option>
+                        <option value="7 B">7 B</option>
+                        <option value="7 C">7 C</option>
+                        <option value="7 D">7 D</option>
+                        <option value="7 E">7 E</option>
+                        <option value="7 F">7 F</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-6 bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-800">
+                <p class="font-bold mb-1">⚠️ PERHATIAN (SISTEM ANTI KECURANGAN)</p>
+                <ul class="list-disc pl-4 space-y-1">
+                    <li>Waktu Ujian: <b>90 Menit</b>.</li>
+                    <li>Dilarang keluar dari tab ujian, mengganti aplikasi, atau meminimalkan browser.</li>
+                    <li>Maksimal toleransi peringatan: <b>2 kali</b>. Pelanggaran ke-3 akan mengakibatkan berkas ujian Anda otomatis dikumpulkan langsung!</li>
+                </ul>
+            </div>
+
+            <div id="loginError" class="hidden mt-4 p-3 bg-red-100 text-red-700 border border-red-300 rounded-lg text-sm text-center font-semibold"></div>
+
+            <button onclick="startExam()" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition duration-200">
+                MULAI UJIAN SEKARANG
+            </button>
+
+            <!-- Info Guru Toggle -->
+            <div class="mt-4 text-center">
+                <button onclick="document.getElementById('teacherInfo').classList.toggle('hidden')" class="text-xs text-gray-400 hover:text-gray-600 underline">Instruksi Integrasi Spreadsheet (Untuk Guru)</button>
+            </div>
+            <div id="teacherInfo" class="hidden mt-4 p-4 bg-gray-100 rounded text-xs text-gray-700 text-left border">
+                <b>Cara Integrasi Google Sheets:</b><br>
+                1. Buka Google Sheets baru.<br>
+                2. Klik Ekstensi > Apps Script.<br>
+                3. Hapus kode yang ada, paste kode berikut:<br>
+                <code class="block bg-gray-200 p-2 mt-1 mb-2 rounded break-words whitespace-pre-wrap">
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  if(sheet.getLastRow() === 0) {
+      sheet.appendRow(["Waktu", "Nama", "Kelas", "Benar", "Salah", "Nilai", "Status/Keterangan"]);
+  }
+  sheet.appendRow([new Date(), data.nama, data.kelas, data.benar, data.salah, data.nilai, data.keterangan]);
+  return ContentService.createTextOutput(JSON.stringify({"result":"success"})).setMimeType(ContentService.MimeType.JSON);
+}
+                </code>
+                4. Klik Terapkan > Deployment Baru > Pilih jenis "Aplikasi Web".<br>
+                5. Akses: "Siapa saja". Klik Terapkan.<br>
+                6. Copy "URL Web App" yang dihasilkan, dan paste ke dalam variabel <code>GOOGLE_MACRO_URL</code> di baris kode JS aplikasi ini (baris sekitar 320).
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 2: EXAM INTERFACE -->
+    <div id="screen-exam" class="hidden flex-col h-screen w-full bg-gray-50 relative overflow-hidden">
+        <!-- Header -->
+        <header class="bg-blue-700 text-white p-3 shadow-md flex justify-between items-center flex-shrink-0 z-10">
+            <div class="flex flex-col">
+                <span id="displayStudent" class="font-bold text-sm truncate max-w-[150px] sm:max-w-xs">Nama Siswa</span>
+                <span id="displayClass" class="text-xs text-blue-200">Kelas</span>
+            </div>
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-800 px-3 py-1.5 rounded-full font-mono text-lg font-bold flex items-center shadow-inner text-yellow-300 animate-pulse" id="timerDisplay">
+                    90:00
+                </div>
+                <button onclick="toggleGrid()" class="bg-blue-600 border border-blue-400 p-2 rounded-lg hover:bg-blue-500 transition text-sm flex items-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                    <span class="hidden sm:inline ml-1 font-semibold">Daftar Soal</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Question Area (Scrollable & Safe from overlap) -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-6 w-full max-w-3xl mx-auto hide-scrollbar">
+            <div class="mb-4 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-gray-800">Soal No. <span id="qNumber">1</span></h2>
+                <span class="text-sm font-semibold text-blue-600 bg-blue-100 px-3 py-1 rounded-full">Bobot: 2 Poin</span>
+            </div>
+            
+            <div class="text-lg text-gray-800 mb-6 leading-relaxed font-medium bg-white p-4 rounded-xl shadow-sm border border-gray-100" id="qText">
+                Memuat soal...
+            </div>
+
+            <div class="space-y-3 pb-8" id="optionsContainer">
+                <!-- Pilihan jawaban di-render oleh JavaScript -->
+            </div>
+        </main>
+
+        <!-- Footer Navigation (Secara alami terletak di paling bawah layar tanpa menimpa soal) -->
+        <footer class="bg-white border-t p-3 sm:p-4 w-full flex-shrink-0 shadow-[0_-4px_10px_rgba(0,0,0,0.05)] z-10">
+            <div class="max-w-3xl mx-auto w-full flex justify-between gap-2">
+                <button id="btnPrev" onclick="changeQuestion(-1)" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    &larr; Sebelumnya
+                </button>
+                <button id="btnNext" onclick="changeQuestion(1)" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition">
+                    Selanjutnya &rarr;
+                </button>
+                <button id="btnSubmit" onclick="confirmSubmit()" class="hidden flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition">
+                    Selesai & Kumpulkan
+                </button>
+            </div>
+        </footer>
+
+        <!-- Question Grid Sidebar Modal -->
+        <div id="gridModal" class="fixed inset-0 modal-overlay hidden z-50 flex justify-end">
+            <div class="bg-white w-full sm:w-80 h-full shadow-2xl flex flex-col transform transition-transform duration-300">
+                <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+                    <h3 class="font-bold text-lg text-gray-800">Daftar Soal</h3>
+                    <button onclick="toggleGrid()" class="text-gray-500 hover:text-red-500 p-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                <div class="p-4 flex-1 overflow-y-auto">
+                    <div class="flex gap-2 mb-4 text-xs justify-center">
+                        <div class="flex items-center"><div class="w-3 h-3 bg-blue-600 rounded-full mr-1"></div> Dijawab</div>
+                        <div class="flex items-center"><div class="w-3 h-3 bg-white border border-gray-300 rounded-full mr-1"></div> Belum</div>
+                    </div>
+                    <div class="grid grid-cols-5 gap-2" id="questionGridList">
+                        <!-- Kotak nomor soal di-render oleh JS -->
+                    </div>
+                </div>
+                <div class="p-4 border-t bg-gray-50">
+                    <button onclick="confirmSubmit()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg">Kumpulkan Ujian</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 3: RESULT & REVIEW -->
+    <div id="screen-result" class="hidden flex-col h-full w-full bg-gray-50 overflow-y-auto">
+        <div class="max-w-3xl mx-auto w-full p-4 sm:p-6">
+            <div class="bg-white rounded-2xl shadow-lg p-6 mb-6 text-center border-t-8 border-green-500">
+                <h1 class="text-2xl font-bold text-gray-800 mb-2">Ujian Selesai!</h1>
+                <p class="text-gray-600 mb-6">Hasil lembar jawaban Anda berhasil disimpan.</p>
+                
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 flex flex-col justify-center items-center">
+                        <p class="text-xs text-blue-600 font-bold uppercase tracking-wider mb-1">Nilai Akhir</p>
+                        <p class="text-5xl font-black text-blue-700" id="finalScore">0</p>
+                    </div>
+                    <div class="bg-gray-50 p-4 rounded-xl flex flex-col justify-center border border-gray-100 text-left">
+                        <p class="text-md font-bold text-gray-700 truncate" id="resName">Nama Siswa</p>
+                        <p class="text-sm text-gray-500" id="resClass">Kelas 7A</p>
+                        <div class="mt-3 text-xs flex space-x-3">
+                            <span class="text-green-600 font-bold bg-green-100 px-2 py-1 rounded"><span id="resBenar">0</span> Benar</span>
+                            <span class="text-red-600 font-bold bg-red-100 px-2 py-1 rounded"><span id="resSalah">0</span> Salah</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="text-xl font-bold text-gray-800 mb-4 px-2">Review Soal dan Analisis Pembahasan</h2>
+            <div class="space-y-4 pb-12" id="reviewContainer">
+                <!-- Hasil pembahasan per soal akan di-render di sini -->
+            </div>
+        </div>
+    </div>
+
+    <!-- WARNING MODAL (Anti-Cheat) -->
+    <div id="warningModal" class="fixed inset-0 bg-red-900 bg-opacity-95 hidden z-[9999] flex items-center justify-center p-6 text-center backdrop-blur-sm">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl border-4 border-red-500 transform scale-110">
+            <div class="text-red-500 mb-4 flex justify-center">
+                <svg class="w-20 h-20 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            </div>
+            <h2 class="text-2xl font-black text-red-700 mb-2">DETEKSI TINDAK KECURANGAN!</h2>
+            <p class="text-gray-800 text-lg mb-4" id="warningMessage">Sistem mendeteksi bahwa Anda mencoba keluar dari aplikasi atau tab ujian.</p>
+            <p class="text-md font-bold bg-red-100 text-red-800 py-2 rounded mb-6">Peringatan: <span id="warningCountDisplay" class="text-xl font-black">1</span> dari 2</p>
+            <button onclick="dismissWarning()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg">
+                SAYA MENGERTI, KEMBALI BEKERJA
+            </button>
+        </div>
+    </div>
+
+    <!-- SUBMIT CONFIRMATION MODAL -->
+    <div id="submitModal" class="fixed inset-0 modal-overlay hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 class="text-xl font-bold text-gray-900 mb-2">Kumpulkan Lembar Jawaban?</h3>
+            <p class="text-gray-600 mb-4" id="submitModalText">Apakah Anda sudah yakin dengan semua pilihan jawaban?</p>
+            <div class="flex gap-3">
+                <button onclick="closeSubmitModal()" class="flex-1 bg-gray-200 text-gray-800 font-bold py-2 rounded-lg hover:bg-gray-300">Batal</button>
+                <button onclick="forceSubmit('Selesai Mandiri')" class="flex-1 bg-green-600 text-white font-bold py-2 rounded-lg hover:bg-green-700">Ya, Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* === KONFIGURASI GURU === */
+        // URL Web App Google Apps Script Anda:
+        const GOOGLE_MACRO_URL = 'https://script.google.com/macros/s/AKfycbxXtp5f52wHZNG8iWsVfeuZ-skAsOBbtcFSAhzh2IpfRYRMZmO2Y93cZZF1vGCkwzs/exec'; 
+
+        /* === BANK SOAL (50 Soal Sesuai Kurikulum Kelas 7) === */
+        const questionsData = [
+            // Teks Deskripsi (1-8)
+            { q: "Teks yang berisi gambaran suatu objek, tempat, atau peristiwa tertentu kepada pembaca secara jelas dan terperinci disebut...", o: ["Teks Narasi", "Teks Deskripsi", "Teks Eksposisi", "Teks Prosedur"], a: 1, e: "Teks deskripsi bertujuan menggambarkan objek seolah-olah pembaca dapat melihat, mendengar, atau merasakan langsung apa yang dideskripsikan." },
+            { q: "Salah satu tujuan utama penulisan teks deskripsi adalah...", o: ["Menceritakan urutan kejadian secara kronologis", "Memberikan petunjuk cara melakukan sesuatu", "Membuat pembaca seolah-olah merasakan langsung apa yang digambarkan", "Menyampaikan pendapat disertai argumen yang kuat"], a: 2, e: "Tujuan teks deskripsi adalah memberikan kesan (impresi) kepada pembaca sehingga mereka seolah-olah merasakan, melihat, dan mendengar langsung objek tersebut." },
+            { q: "Struktur teks deskripsi yang memuat gambaran rinci dari objek yang diamati disebut...", o: ["Identifikasi", "Deskripsi Bagian", "Simpulan/Kesan", "Orientasi"], a: 1, e: "Deskripsi bagian memuat rincian objek berdasarkan tanggapan subjektif penulis (misal: merinci warna, bentuk, atau suasana)." },
+            { q: "'Angin pantai mengelus lembut wajahku'. Kalimat tersebut menggunakan majas...", o: ["Metafora", "Hiperbola", "Personifikasi", "Simile"], a: 2, e: "Personifikasi adalah majas yang mengumpamakan benda mati (angin) seolah-olah memiliki sifat seperti manusia (mengelus)." },
+            { q: "Kalimat yang menggunakan cerapan pancaindra seolah-olah 'mendengar' adalah...", o: ["Hamparan pasir putih membentang luas.", "Aroma kopi yang didengar ayah sangat harum.", "Gemuruh ombak saling bersahutan di kejauhan.", "Bulu kucing kesayanganku sangat lembut saat dielus."], a: 2, e: "Kata 'gemuruh' dan 'bersahutan' berkaitan dengan indra pendengaran." },
+            { q: "Berikut ini yang merupakan contoh kalimat rincian adalah...", o: ["Ibuku adalah orang yang sangat baik.", "Kucingku memiliki bulu lebat berwarna putih berseling oranye dan mata bulat yang bersinar.", "Pantai Parangtritis sangat indah dan mempesona.", "Gunung Bromo adalah salah satu wisata andalan."], a: 1, e: "Kalimat rincian menjabarkan pernyataan umum menjadi lebih detail, spesifik, dan jelas." },
+            { q: "Bagian awal teks deskripsi yang berisi nama objek, makna nama, lokasi, dan gambaran umum disebut...", o: ["Identifikasi", "Deskripsi bagian", "Resolusi", "Simpulan"], a: 0, e: "Identifikasi adalah bagian pendahuluan teks deskripsi yang mengenalkan objek secara umum sebelum dirinci." },
+            { q: "Kata sifat yang tepat untuk melengkapi kalimat 'Pemandangan di Raja Ampat sangat...' adalah...", o: ["Besar", "Menakjubkan", "Ramai", "Panjang"], a: 1, e: "Kata sifat 'menakjubkan' paling tepat untuk menggambarkan keindahan pemandangan alam." },
+            // Puisi Rakyat (9-17)
+            { q: "Puisi rakyat yang bersajak a-b-a-b, terdiri atas empat baris, dan memiliki sampiran serta isi adalah...", o: ["Syair", "Gurindam", "Pantun", "Karmina"], a: 2, e: "Ciri khas pantun: bersajak a-b-a-b, 4 baris per bait, baris 1-2 sampiran, baris 3-4 isi." },
+            { q: "Baris pertama dan kedua pada pantun berfungsi sebagai...", o: ["Isi", "Pesan moral", "Sampiran", "Kesimpulan"], a: 2, e: "Sampiran berguna untuk mengantarkan rima atau sajak sebelum masuk ke bagian isi (baris 3 dan 4)." },
+            { q: "Puisi rakyat yang berasal dari Arab-Persia, setiap bait terdiri dari 4 baris dan bersajak a-a-a-a disebut...", o: ["Pantun", "Gurindam", "Syair", "Mantra"], a: 2, e: "Syair adalah puisi lama bersajak a-a-a-a dan semua barisnya merupakan isi (tidak ada sampiran)." },
+            { q: "Ciri utama dari gurindam adalah...", o: ["Terdiri atas 4 baris, bersajak a-b-a-b", "Terdiri atas 2 baris, bersajak a-a, berisi nasihat/sebab-akibat", "Semua baris adalah sampiran", "Tidak terikat oleh rima dan baris"], a: 1, e: "Gurindam terdiri dari dua baris dalam satu bait, bersajak a-a, dan biasanya berisi nasihat atau hubungan sebab-akibat." },
+            { q: "Barang siapa mengenal diri,<br>Maka telah mengenal akan Tuhan yang bahri.<br>Kutipan di atas merupakan contoh...", o: ["Pantun", "Gurindam", "Syair", "Puisi Modern"], a: 1, e: "Itu adalah contoh Gurindam Dua Belas karya Raja Ali Haji. Terdiri dari 2 baris, sajak a-a, dan berisi nasihat agama." },
+            { q: "Perhatikan pantun berikut!<br>Beli kentang dibuat donat<br>Biar lezat ditambah meses<br>...<br>...<br>Larik yang tepat untuk melengkapi pantun tersebut adalah...", o: ["Mari kita banyak istirahat / Agar badan selalu sukses", "Jika kamu rajin dan giat / Pasti kelak menjadi sukses", "Jalan-jalan ke kota pusat / Jangan lupa membeli jas", "Kalau mau selamat / Jangan lupa beribadah dengan pas"], a: 1, e: "Sajak harus a-b-a-b. Akhiran baris 1 (donat -> -at), baris 2 (meses -> -es). Maka baris 3 harus berrima -at (giat), baris 4 berrima -es (sukses)." },
+            { q: "Pesan yang ingin disampaikan pengarang melalui puisi rakyat disebut...", o: ["Tema", "Amanat", "Rima", "Bait"], a: 1, e: "Amanat adalah pesan moral atau nasihat yang terkandung dalam sebuah karya sastra." },
+            { q: "Persamaan bunyi pada akhir baris dalam puisi rakyat disebut...", o: ["Bait", "Larik", "Rima / Sajak", "Ritme"], a: 2, e: "Rima atau sajak adalah pengulangan bunyi yang berselang, baik di dalam larik sajak maupun pada akhir larik sajak." },
+            { q: "Berikut ini yang merupakan ciri-ciri syair adalah...", o: ["Baris 1 dan 2 adalah sampiran", "Bersajak a-b-a-b", "Setiap bait terdiri atas dua baris", "Semua baris adalah isi cerita/nasihat"], a: 3, e: "Berbeda dengan pantun, syair tidak memiliki sampiran. Keempat baris dalam syair adalah isi dan merupakan satu kesatuan makna." },
+            // Cerita Fantasi (18-25)
+            { q: "Cerita fiksi yang di dalamnya terdapat unsur keajaiban, kemisteriusan, atau hal-hal yang tidak mungkin terjadi di dunia nyata disebut...", o: ["Cerpen", "Fabel", "Cerita Fantasi", "Legenda"], a: 2, e: "Cerita fantasi bertumpu pada imajinasi penulis yang menciptakan dunia dengan hukum alam berbeda, keajaiban, atau kesaktian." },
+            { q: "Struktur teks cerita fantasi yang benar adalah...", o: ["Orientasi - Komplikasi - Resolusi", "Identifikasi - Deskripsi - Simpulan", "Tujuan - Langkah-langkah - Penutup", "Abstraksi - Orientasi - Krisis"], a: 0, e: "Struktur cerita fantasi: Orientasi (pengenalan), Komplikasi (timbulnya masalah), dan Resolusi (penyelesaian masalah)." },
+            { q: "Tokoh utama dalam cerita fantasi biasanya memiliki...", o: ["Kekayaan yang berlimpah", "Keunikan atau kesaktian tertentu", "Masalah kehidupan yang rumit", "Keluarga yang harmonis"], a: 1, e: "Tokoh dalam fantasi seringkali unik, misalnya bisa terbang, membaca pikiran, atau memiliki kekuatan sihir." },
+            { q: "Jika sebuah cerita fantasi menggunakan nama-nama tokoh, tempat, dan kejadian yang benar-benar hasil rekaan penulis dan tidak ada di dunia nyata, maka termasuk jenis...", o: ["Fantasi irisan", "Fantasi total", "Fantasi lintas waktu", "Fantasi masa lampau"], a: 1, e: "Fantasi total berarti semua unsur dalam cerita tidak terdapat di dunia nyata (100% imajinasi murni)." },
+            { q: "Latar yang digunakan ketika tokoh dalam cerita masuk ke dimensi waktu 100 tahun yang lalu disebut latar...", o: ["Latar waktu sejaman", "Latar lintas ruang", "Latar lintas waktu masa lampau", "Latar lintas waktu futuristik"], a: 2, e: "Karena masuk ke masa 100 tahun yang lalu, ini disebut latar lintas waktu (masa lampau/historis)." },
+            { q: "Bagian cerita fantasi di mana tokoh mulai menghadapi masalah atau konflik disebut...", o: ["Koda", "Orientasi", "Komplikasi", "Resolusi"], a: 2, e: "Komplikasi adalah bagian di mana masalah mulai muncul, memuncak (klimaks), hingga mencari jalan keluar." },
+            { q: "Sudut pandang yang sering digunakan dalam cerita fantasi di mana penulis bertindak sebagai tokoh 'Aku' disebut...", o: ["Sudut pandang orang ketiga", "Sudut pandang orang pertama", "Sudut pandang campuran", "Sudut pandang objektif"], a: 1, e: "Penggunaan kata ganti 'aku' atau 'saya' menunjukkan penceritaan dari sudut pandang orang pertama." },
+            { q: "Tujuan utama penulis membuat cerita fantasi adalah...", o: ["Meyakinkan pembaca tentang suatu fakta", "Menghibur pembaca dan merangsang daya imajinasi", "Memberikan petunjuk langkah-langkah", "Melaporkan suatu peristiwa"], a: 1, e: "Fungsi utama teks narasi imajinatif (fantasi) adalah sebagai hiburan yang memperluas daya khayal." },
+            // Teks Prosedur (26-33)
+            { q: "Teks yang berisi cara, tujuan untuk membuat atau melakukan sesuatu secara langkah demi langkah yang tepat disebut...", o: ["Teks Deskripsi", "Teks Eksplanasi", "Teks Prosedur", "Teks Observasi"], a: 2, e: "Teks prosedur memandu pembaca untuk melakukan sesuatu melalui langkah-langkah yang sistematis." },
+            { q: "Ciri kebahasaan teks prosedur sering kali menggunakan kalimat yang berisi perintah, yang disebut dengan kalimat...", o: ["Interogatif", "Deklaratif", "Imperatif", "Berita"], a: 2, e: "Kalimat imperatif (perintah) adalah kalimat yang meminta atau melarang seseorang untuk melakukan sesuatu (misal: 'Potonglah bawang')." },
+            { q: "Struktur teks prosedur yang tepat secara berurutan adalah...", o: ["Tujuan, Bahan/Alat, Langkah-langkah, Penutup", "Orientasi, Langkah, Simpulan", "Identifikasi, Alat, Resolusi", "Langkah-langkah, Tujuan, Alat, Penutup"], a: 0, e: "Urutan yang logis: sebutkan apa yang ingin dicapai (Tujuan), apa yang disiapkan (Bahan/Alat), bagaimana caranya (Langkah), lalu akhiran (Penutup)." },
+            { q: "Kata penghubung (konjungsi) yang menunjukkan urutan waktu dalam teks prosedur adalah...", o: ["Atau, dan, serta", "Kemudian, lalu, selanjutnya", "Karena, sebab, sehingga", "Tetapi, namun, melainkan"], a: 1, e: "Konjungsi urutan waktu (temporal) sangat penting untuk mengurutkan langkah secara kronologis." },
+            { q: "Contoh penggunaan keterangan ukuran yang akurat dalam teks prosedur adalah...", o: ["Tambahkan garam secukupnya.", "Masukkan tepung agak banyak.", "Tuangkan air seperlunya saja.", "Tambahkan 2 sendok teh garam."], a: 3, e: "Keterangan ukuran/takaran dalam teks prosedur harus spesifik dan akurat (seperti '2 sendok teh') agar hasilnya berhasil." },
+            { q: "Teks prosedur yang berisi panduan memainkan alat musik angklung termasuk dalam jenis teks prosedur...", o: ["Cara membuat", "Cara memainkan/menggunakan", "Cara melakukan suatu kebiasaan", "Cara mengatasi masalah"], a: 1, e: "Prosedur dibagi 3: cara membuat (resep), cara memainkan/menggunakan (alat), dan cara melakukan (senam, tarian)." },
+            { q: "'Jangan terlalu lama menggoreng agar tidak gosong'. Kalimat tersebut merupakan contoh kalimat...", o: ["Saran", "Larangan", "Perintah", "Tanya"], a: 1, e: "Kata 'Jangan' adalah ciri khas kalimat larangan/negatif dalam prosedur untuk mencegah kegagalan/bahaya." },
+            { q: "Bagian 'Penutup' dalam teks prosedur biasanya berisi...", o: ["Bahan-bahan yang dihindari", "Ucapan selamat mencoba / penekanan keuntungan", "Langkah yang paling rumit", "Kritik terhadap prosedur lain"], a: 1, e: "Penutup bersifat opsional, biasanya berisi harapan, penekanan keuntungan, atau ucapan selamat mencoba." },
+            // Teks Berita (34-42)
+            { q: "Teks yang melaporkan suatu peristiwa, kejadian, atau informasi mengenai sesuatu yang telah atau sedang terjadi yang bersifat aktual disebut...", o: ["Teks Eksposisi", "Teks Berita", "Teks Ulasan", "Teks Tanggapan"], a: 1, e: "Teks berita berisi laporan peristiwa yang aktual (baru terjadi) dan faktual (nyata)." },
+            { q: "Unsur pokok dalam teks berita dikenal dengan singkatan ADIKSIMBA, yang kepanjangannya adalah...", o: ["Apa, Di mana, Kapan, Siapa, Mengapa, Bagaimana", "Arah, Data, Informasi, Kejadian, Situasi, Masa, Batas", "Alasan, Di mana, Kesan, Siapa, Mengapa, Bagaimana", "Apa, Dari mana, Kapan, Siapa, Mengapa, Berapa"], a: 0, e: "ADIKSIMBA = Apa, Di mana, Kapan, Siapa, Mengapa, Bagaimana (sama dengan 5W+1H)." },
+            { q: "Struktur teks berita yang berisi informasi paling penting dan memuat pokok-pokok ADIKSIMBA terletak pada bagian...", o: ["Kepala Berita (Lead)", "Tubuh Berita", "Ekor Berita", "Judul Berita"], a: 0, e: "Kepala berita (Lead/Teras) adalah paragraf pertama yang memuat inti/pokok informasi terpenting." },
+            { q: "Penyajian berita harus berdasarkan kenyataan/fakta yang sebenarnya terjadi, tidak direkayasa. Hal ini berarti berita harus bersifat...", o: ["Aktual", "Faktual", "Menarik", "Objektif"], a: 1, e: "Faktual berarti sesuai dengan fakta atau kenyataan. Sedangkan Aktual berarti kejadian yang masih baru/hangat." },
+            { q: "Kalimat yang diucapkan langsung oleh narasumber dan ditandai dengan tanda petik ganda (\") disebut...", o: ["Kalimat tidak langsung", "Kalimat pasif", "Kalimat langsung", "Kalimat majemuk"], a: 2, e: "Berita sering mengutip ucapan saksi/narasumber secara langsung menggunakan tanda kutip." },
+            { q: "Penggunaan konjungsi penerang yang sering muncul untuk mengubah kalimat langsung menjadi tidak langsung dalam teks berita adalah...", o: ["Karena", "Tetapi", "Bahwa", "Dan"], a: 2, e: "Contoh: Polisi mengatakan BAHWA pelaku telah ditangkap. ('Bahwa' adalah konjungsi penerang/klarifikasi)." },
+            { q: "Bagian ekor berita biasanya memuat...", o: ["Unsur utama ADIKSIMBA", "Detail peristiwa yang krusial", "Informasi tambahan yang kurang penting/simpulan", "Judul utama kejadian"], a: 2, e: "Ekor berita memuat informasi tambahan yang jika dipotong oleh editor tidak akan mengubah inti berita (Piramida Terbalik)." },
+            { q: "Perhatikan teks berikut: 'Telah terjadi gempa bumi di Cianjur pada hari Senin (21/11) siang.' Unsur berita yang menonjol pada kalimat tersebut adalah...", o: ["Apa dan Siapa", "Apa, Di mana, Kapan", "Mengapa dan Bagaimana", "Siapa dan Di mana"], a: 1, e: "Gempa bumi (Apa), di Cianjur (Di mana), Senin siang (Kapan)." },
+            { q: "Kata kerja yang menunjukkan aktivitas pikiran atau perasaan pengamat/saksi dalam berita (seperti memikirkan, menduga, berasumsi) disebut...", o: ["Kata kerja transitif", "Kata kerja imperatif", "Kata kerja mental", "Kata kerja pasif"], a: 2, e: "Kata kerja mental berhubungan dengan respons kognitif/perasaan terhadap suatu tindakan/kejadian." },
+            // Buku Fiksi dan Nonfiksi (43-50)
+            { q: "Buku yang berisi karangan berdasarkan imajinasi atau khayalan pengarang dan tidak terjadi di dunia nyata disebut buku...", o: ["Nonfiksi", "Fiksi", "Ensiklopedia", "Biografi"], a: 1, e: "Fiksi (rekaan) murni berasal dari imajinasi. Contoh: novel, cerpen, dongeng." },
+            { q: "Berikut ini yang merupakan contoh buku nonfiksi adalah...", o: ["Buku pelajaran, biografi, ensiklopedia", "Novel, antologi puisi, kumpulan cerpen", "Komik, dongeng, hikayat", "Buku resep, novel fantasi, cerpen"], a: 0, e: "Nonfiksi adalah buku yang berdasarkan fakta dan realita, bertujuan memberikan informasi." },
+            { q: "Unsur buku fiksi meliputi unsur intrinsik. Berikut yang BUKAN merupakan unsur intrinsik adalah...", o: ["Tema dan Alur", "Tokoh dan Penokohan", "Latar dan Amanat", "Indeks dan Glosarium"], a: 3, e: "Indeks dan Glosarium adalah kelengkapan yang ada pada buku nonfiksi (buku ilmiah/pelajaran)." },
+            { q: "Daftar kata atau istilah penting yang terdapat dalam sebuah buku cetak beserta halamannya, biasanya diletakkan di bagian akhir buku, disebut...", o: ["Glosarium", "Daftar Isi", "Daftar Pustaka", "Indeks"], a: 3, e: "Indeks membantu pembaca menemukan letak halaman suatu kata/istilah spesifik dengan cepat." },
+            { q: "Bagian dari buku nonfiksi yang berisi daftar kata-kata sulit atau istilah khusus beserta penjelasan/artinya disebut...", o: ["Glosarium", "Indeks", "Lampiran", "Blurb"], a: 0, e: "Glosarium berfungsi seperti kamus mini khusus untuk istilah-istilah di dalam buku tersebut." },
+            { q: "Cara yang baik untuk merangkum buku nonfiksi adalah dengan...", o: ["Menulis ulang semua cerita bab per bab", "Mencatat pokok-pokok pikiran dari setiap bab atau subbab", "Mengganti judul buku dengan bahasa sendiri", "Menulis profil pengarang secara panjang lebar"], a: 1, e: "Rangkuman/ringkasan yang baik mengambil gagasan utama atau ide pokok dari tiap bagian tanpa mengubah struktur isi." },
+            { q: "Salah satu unsur yang sering dinilai saat memberikan komentar atau tanggapan terhadap buku fiksi adalah...", o: ["Keakuratan data grafik", "Kelengkapan daftar pustaka", "Kemenarikan alur cerita dan penokohan", "Ksesuaian indeks buku"], a: 2, e: "Dalam buku fiksi, kita mengomentari gaya bahasa, alur cerita, karakter tokoh, dan tema." },
+            { q: "Tujuan utama seseorang membaca buku fiksi biasanya adalah untuk...", o: ["Menambah pengetahuan sains", "Mencari data untuk penelitian", "Mendapatkan hiburan dan pengalaman emosional", "Belajar merakit mesin"], a: 2, e: "Fungsi utama literatur fiksi adalah rekreasi emosional (hiburan) dan perenungan (nilai moral/amanat)." }
+        ];
+
+        /* === STATE UJIAN === */
+        let studentData = { name: '', class: '' };
+        let answers = new Array(50).fill(null); // Menyimpan indeks jawaban siswa (0-3)
+        let currentQuestion = 0;
+        
+        let timeLeft = 90 * 60; // 90 Menit dalam hitungan detik
+        let timerInterval = null;
+        
+        let warnings = 0;
+        const MAX_WARNINGS = 2;
+        let isExamActive = false;
+        let lastCheatTime = 0; // Debounce sistem anti-curang
+
+        /* === INISIALISASI KEAMANAN === */
+        document.addEventListener('DOMContentLoaded', () => {
+            // Mencegah klik kanan
+            document.addEventListener('contextmenu', event => event.preventDefault());
+            // Mencegah hotkeys salin, potong, rekatkan, cetak, simpan, pilih semua
+            document.addEventListener('keydown', (e) => {
+                if(e.ctrlKey || e.metaKey) {
+                    if (['c','v','x','p','s','a'].includes(e.key.toLowerCase())) e.preventDefault();
+                }
+                if(e.key === 'F12') e.preventDefault();
+            });
+        });
+
+        /* === FUNGSI UTAMA === */
+        function startExam() {
+            const name = document.getElementById('studentName').value.trim();
+            const cls = document.getElementById('studentClass').value;
+            const errorBox = document.getElementById('loginError');
+
+            if (name.length < 3) {
+                errorBox.textContent = 'Silakan masukkan nama lengkap yang valid (minimal 3 huruf)!';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+            if (!cls) {
+                errorBox.textContent = 'Silakan pilih kelas Anda terlebih dahulu!';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+            
+            errorBox.classList.add('hidden');
+
+            studentData.name = name.toUpperCase();
+            studentData.class = cls;
+
+            document.getElementById('displayStudent').textContent = studentData.name;
+            document.getElementById('displayClass').textContent = 'Kelas ' + studentData.class;
+
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-exam').classList.remove('hidden');
+            document.getElementById('screen-exam').classList.add('flex');
+
+            isExamActive = true;
+            renderQuestion();
+            updateGridStatus();
+            startTimer();
+            setupAntiCheat();
+
+            // Meminta akses Fullscreen (Desktop/Android) secara aman
+            try {
+                if (document.documentElement.requestFullscreen) {
+                    let fsPromise = document.documentElement.requestFullscreen();
+                    if (fsPromise !== undefined) {
+                        fsPromise.catch(e => console.warn("Fullscreen API dibatasi oleh lingkungan peramban", e));
+                    }
+                }
+            } catch(e) {}
+        }
+
+        function startTimer() {
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    forceSubmit('Waktu Ujian Habis');
+                }
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            let m = Math.floor(timeLeft / 60);
+            let s = timeLeft % 60;
+            document.getElementById('timerDisplay').textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            if(timeLeft < 300) { // Sisa waktu di bawah 5 menit
+                document.getElementById('timerDisplay').classList.replace('text-yellow-300', 'text-red-400');
+                document.getElementById('timerDisplay').classList.add('animate-pulse');
+            }
+        }
+
+        function renderQuestion() {
+            const q = questionsData[currentQuestion];
+            document.getElementById('qNumber').textContent = currentQuestion + 1;
+            document.getElementById('qText').innerHTML = q.q;
+
+            const optsContainer = document.getElementById('optionsContainer');
+            optsContainer.innerHTML = '';
+
+            q.o.forEach((optText, i) => {
+                const isChecked = answers[currentQuestion] === i ? 'checked' : '';
+                const html = `
+                    <label class="block cursor-pointer relative">
+                        <input type="radio" name="opt${currentQuestion}" value="${i}" ${isChecked} onchange="saveAnswer(${i})" class="peer sr-only">
+                        <div class="border-2 border-gray-200 rounded-xl p-4 transition-all hover:bg-gray-50 peer-focus:ring-2 ring-blue-500 bg-white">
+                            <div class="flex items-center">
+                                <span class="w-8 h-8 flex items-center justify-center bg-gray-100 text-gray-700 font-bold rounded-full mr-4 peer-checked:bg-blue-600 peer-checked:text-white border border-gray-300">
+                                    ${String.fromCharCode(65 + i)}
+                                </span>
+                                <span class="text-gray-700 font-medium text-lg leading-snug">${optText}</span>
+                            </div>
+                        </div>
+                    </label>
+                `;
+                optsContainer.insertAdjacentHTML('beforeend', html);
+            });
+
+            // Status tombol navigasi
+            document.getElementById('btnPrev').disabled = (currentQuestion === 0);
+            
+            if (currentQuestion === questionsData.length - 1) {
+                document.getElementById('btnNext').classList.add('hidden');
+                document.getElementById('btnSubmit').classList.remove('hidden');
+            } else {
+                document.getElementById('btnNext').classList.remove('hidden');
+                document.getElementById('btnSubmit').classList.add('hidden');
+            }
+            
+            // Gulir otomatis kembali ke atas agar fokus ke pertanyaan
+            document.querySelector('main').scrollTo(0,0);
+        }
+
+        function saveAnswer(optIndex) {
+            answers[currentQuestion] = optIndex;
+            updateGridStatus();
+        }
+
+        function changeQuestion(dir) {
+            let newQ = currentQuestion + dir;
+            if (newQ >= 0 && newQ < questionsData.length) {
+                currentQuestion = newQ;
+                renderQuestion();
+            }
+        }
+
+        function jumpToQuestion(idx) {
+            currentQuestion = idx;
+            renderQuestion();
+            toggleGrid();
+        }
+
+        /* === SIDEBAR DAFTAR SOAL === */
+        function toggleGrid() {
+            const modal = document.getElementById('gridModal');
+            modal.classList.toggle('hidden');
+            if(!modal.classList.contains('hidden')) updateGridStatus();
+        }
+
+        function updateGridStatus() {
+            const gridList = document.getElementById('questionGridList');
+            gridList.innerHTML = '';
+            for(let i=0; i<questionsData.length; i++) {
+                const isAnswered = answers[i] !== null;
+                const isCurrent = i === currentQuestion;
+                
+                let btnClass = isAnswered ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300';
+                if(isCurrent) btnClass += ' ring-2 ring-offset-2 ring-yellow-400';
+
+                gridList.innerHTML += `<button onclick="jumpToQuestion(${i})" class="h-10 rounded border font-bold text-sm ${btnClass}">${i+1}</button>`;
+            }
+        }
+
+        /* === LOGIKA SUBMIT & DATA INTEGRASI === */
+        function confirmSubmit() {
+            const unanswered = answers.filter(a => a === null).length;
+            const modal = document.getElementById('submitModal');
+            const txt = document.getElementById('submitModalText');
+            
+            if(unanswered > 0) {
+                txt.innerHTML = `Anda masih memiliki <b class="text-red-600">${unanswered} soal</b> yang belum dijawab. Yakin ingin mengumpulkan sekarang?`;
+            } else {
+                txt.innerHTML = `Anda sudah menjawab seluruh soal dengan lengkap. Yakin ingin mengirim ujian?`;
+            }
+            
+            if(!document.getElementById('gridModal').classList.contains('hidden')) {
+                toggleGrid();
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeSubmitModal() {
+            document.getElementById('submitModal').classList.add('hidden');
+        }
+
+        function forceSubmit(reason) {
+            isExamActive = false;
+            clearInterval(timerInterval);
+            closeSubmitModal();
+            document.getElementById('warningModal').classList.add('hidden');
+
+            let benar = 0;
+            answers.forEach((ans, idx) => {
+                if(ans === questionsData[idx].a) benar++;
+            });
+            
+            let salah = questionsData.length - benar;
+            let nilai = benar * 2;
+
+            const resultData = {
+                nama: studentData.name,
+                kelas: studentData.class,
+                benar: benar,
+                salah: salah,
+                nilai: nilai,
+                keterangan: reason
+            };
+
+            // Mengirim data ke Google Sheets melalui Apps Script Web App URL
+            if(GOOGLE_MACRO_URL && GOOGLE_MACRO_URL.startsWith('http')) {
+                fetch(GOOGLE_MACRO_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(resultData)
+                }).catch(e => console.log('Simpan ke server gagal (offline).', e));
+            }
+
+            showResult(resultData);
+        }
+
+        /* === REVIEW & PEMBAHASAN HASIL === */
+        function showResult(data) {
+            // Keluar dari Fullscreen secara aman jika didukung
+            try { 
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    let fsPromise = document.exitFullscreen();
+                    if (fsPromise !== undefined) {
+                        fsPromise.catch(e => console.warn("Exit Fullscreen diblokir", e));
+                    }
+                } 
+            } catch(e) {}
+
+            document.getElementById('screen-exam').classList.add('hidden');
+            document.getElementById('screen-exam').classList.remove('flex');
+            document.getElementById('screen-result').classList.remove('hidden');
+            document.getElementById('screen-result').classList.add('flex');
+
+            document.getElementById('finalScore').textContent = data.nilai;
+            document.getElementById('resName').textContent = data.nama;
+            document.getElementById('resClass').textContent = 'Kelas ' + data.kelas;
+            document.getElementById('resBenar').textContent = data.benar;
+            document.getElementById('resSalah').textContent = data.salah;
+
+            // Generate halaman review & pembahasan kunci
+            const reviewContainer = document.getElementById('reviewContainer');
+            let reviewHTML = '';
+
+            questionsData.forEach((q, i) => {
+                const userAns = answers[i];
+                const isCorrect = userAns === q.a;
+                const statusColor = isCorrect ? 'border-green-500 bg-green-50' : 'border-red-500 bg-red-50';
+                const statusText = isCorrect ? '<span class="text-green-600 font-bold bg-green-100 px-3 py-1 rounded-full text-xs">BENAR ✓</span>' : '<span class="text-red-600 font-bold bg-red-100 px-3 py-1 rounded-full text-xs">SALAH ✗</span>';
+                
+                let ansText = userAns !== null ? q.o[userAns] : '<i>(Tidak Anda jawab)</i>';
+                let correctAnsText = q.o[q.a];
+
+                reviewHTML += `
+                    <div class="bg-white rounded-xl shadow border-l-4 p-4 sm:p-5 ${statusColor}">
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="font-bold text-gray-700">Soal Nomor ${i+1}</span>
+                            ${statusText}
+                        </div>
+                        <p class="text-gray-800 mb-4 font-semibold leading-relaxed">${q.q}</p>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm mb-4">
+                            <div class="p-3 bg-white rounded border border-gray-100">
+                                <span class="block text-xs text-gray-400 mb-1 font-bold">Jawaban Anda:</span>
+                                <span class="${isCorrect ? 'text-green-700' : 'text-red-700'} font-semibold">${ansText}</span>
+                            </div>
+                            <div class="p-3 bg-white rounded border border-gray-100">
+                                <span class="block text-xs text-gray-400 mb-1 font-bold">Kunci Jawaban Benar:</span>
+                                <span class="text-green-700 font-semibold">${correctAnsText}</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-blue-50 border border-blue-100 p-3 rounded-lg text-sm text-gray-700 leading-relaxed">
+                            <b class="text-blue-800 font-bold">Analisis & Pembahasan:</b><br>
+                            ${q.e}
+                        </div>
+                    </div>
+                `;
+            });
+
+            reviewContainer.innerHTML = reviewHTML;
+        }
+
+        /* === SISTEM ANTI-KECURANGAN (DETEKTOR MULTI-LEVEL) === */
+        function setupAntiCheat() {
+            document.addEventListener("visibilitychange", handleCheat);
+            window.addEventListener("blur", handleCheat);
+        }
+
+        function handleCheat() {
+            if (!isExamActive) return;
+
+            // Debounce: Mencegah sistem trigger ganda dalam waktu singkat (2.5 detik)
+            const now = Date.now();
+            if (now - lastCheatTime < 2500) return;
+            lastCheatTime = now;
+
+            if (document.hidden || !document.hasFocus()) {
+                warnings++;
+                if (warnings > MAX_WARNINGS) {
+                    forceSubmit('Kecurangan (Keluar Tab 3 Kali)');
+                } else {
+                    document.getElementById('warningCountDisplay').textContent = warnings;
+                    document.getElementById('warningModal').classList.remove('hidden');
+                }
+            }
+        }
+
+        function dismissWarning() {
+            // Meminta kembali mode Fullscreen saat siswa kembali beraktivitas
+            try {
+                if (document.documentElement.requestFullscreen) {
+                    let fsPromise = document.documentElement.requestFullscreen();
+                    if (fsPromise !== undefined) {
+                        fsPromise.catch(e => console.warn("Fullscreen API dibatasi", e));
+                    }
+                }
+            } catch(e) {}
+            
+            document.getElementById('warningModal').classList.add('hidden');
+            window.focus();
+        }
+
+    </script>
+</body>
+</html>
